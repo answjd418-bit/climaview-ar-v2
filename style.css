@@ -5389,3 +5389,21 @@ body[data-ar-graphics="on"][data-selected-risk="air"] .air-hand-status{opacity:1
 body[data-ar-graphics="on"][data-selected-risk="air"] .air-hand-status {
   bottom: 125px;
 }
+
+/* V28: improve legibility of the hand tracking hint; preserve placement. */
+body[data-ar-graphics="on"][data-selected-risk="air"] .air-hand-status {
+  font-size: 15px;
+  line-height: 1.45;
+  padding: 7px 14px;
+  max-width: 360px;
+}
+
+/* V29: slightly clearer glassmorphism on the AR ON/OFF control only. */
+.ar-toggle {
+  background: rgba(72,72,72,.62);
+  border-color: rgba(255,255,255,.23);
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.20), 0 5px 18px rgba(0,0,0,.12);
+}
+.ar-toggle .ar-toggle-indicator {
+  background: linear-gradient(180deg, rgba(125,125,125,.73), rgba(92,92,92,.79));
+}
