@@ -5384,3 +5384,8 @@ body[data-ar-graphics="on"][data-selected-risk="air"] .air-hand-status{opacity:1
   left: calc(7px + (100% - 14px) / 3);
   width: calc((100% - 14px) * 2 / 3);
 }
+
+/* V27: keep the hand-tracking message fully above the centered AR toggle. */
+body[data-ar-graphics="on"][data-selected-risk="air"] .air-hand-status {
+  bottom: 125px;
+}
