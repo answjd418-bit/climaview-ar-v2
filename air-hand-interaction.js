@@ -75,7 +75,12 @@
       px: 0, py: 0, vx: 0, vy: 0,
       seed: index, windPhase: index * 2.39996,
       energy: 0, extra: image.classList.contains('air-density-extra'),
-      driftFactor: .72 + hash(index + 500) * .72
+      driftFactor: .72 + hash(index + 500) * .72,
+      driftX: (hash(index + 610) - .5) * .70,
+      driftY: (hash(index + 710) - .5) * .70,
+      driftTargetX: (hash(index + 810) - .5) * .70,
+      driftTargetY: (hash(index + 910) - .5) * .70,
+      driftChangeAt: 800 + hash(index + 1010) * 2200
     };
   });
 
@@ -266,59 +271,83 @@
     const targets = handTargets.slice();
     if (pointer && now - pointer.time < 220) targets.push({ ...pointer, radius: 320, palm: true });
     const width = scene.clientWidth, height = scene.clientHeight;
+    const recycleMargin = 80;
     for (const item of particles) {
-      // Respect the original year-by-year pollutant visibility and density system.
       if (item.image.classList.contains('air-particle-inactive')) continue;
       const seconds = now / 1000;
       const phase = item.windPhase;
       const originX = item.x * width;
       const originY = item.y * height;
-      const worldX = originX + item.px;
-      const worldY = originY + item.py;
-      // Entire cloudlets drift around naturally on their own, even without a
-      // hand. Slow changes in direction feel like air turbulence, not bouncing.
-      const g = item.group;
-      const groupX = Math.sin(seconds * (.26 + (g % 4) * .027) + g * 1.71) * 44
-        + Math.sin(seconds * .115 + g * .83) * 27;
-      const groupY = Math.cos(seconds * (.20 + (g % 3) * .023) + g * 1.48) * 35
-        + Math.sin(seconds * .13 + g * 1.12) * 22;
-      let targetX = groupX + (
-        Math.sin(seconds * (.72 + item.driftFactor * .13) + phase) * 19
-        + Math.cos(seconds * .39 + phase * 1.6) * 10
+      let worldX = originX + item.px;
+      let worldY = originY + item.py;
+
+      // Restore gently wandering airborne dust (no pull back to its origin).
+      if (now >= item.driftChangeAt) {
+        const spread = 0.28 + item.driftFactor * 0.46;
+        item.driftTargetX = (Math.random() - .5) * spread * 2;
+        item.driftTargetY = (Math.random() - .5) * spread * 2;
+        item.driftChangeAt = now + 1200 + Math.random() * 2400;
+      }
+      item.driftX += (item.driftTargetX - item.driftX) * (0.018 * dt);
+      item.driftY += (item.driftTargetY - item.driftY) * (0.018 * dt);
+      const breezeX = (
+        Math.sin(seconds * 0.16 + item.group * 0.9 + phase * 0.07) * 0.22 +
+        Math.cos(seconds * 0.09 + item.y * 11.0) * 0.12
       ) * item.driftFactor;
-      let targetY = groupY + (
-        Math.cos(seconds * (.58 + item.driftFactor * .11) + phase) * 17
-        + Math.sin(seconds * .31 + phase * 1.3) * 9
+      const breezeY = (
+        Math.cos(seconds * 0.14 + item.group * 0.8 + phase * 0.06) * 0.18 +
+        Math.sin(seconds * 0.08 + item.x * 9.5) * 0.10
       ) * item.driftFactor;
+      item.vx += (item.driftX + breezeX) * dt * 0.14;
+      item.vy += (item.driftY + breezeY) * dt * 0.14;
+
       let interaction = 0;
-      // Use the particle's actual screen position for hand proximity. Large
-      // smooth repulsion makes the cloudlets fan out clearly when approached.
       for (const hand of targets) {
         const dx = worldX - hand.x;
         const dy = worldY - hand.y;
         const distance = Math.hypot(dx, dy);
         if (distance >= hand.radius) continue;
         const falloff = 1 - distance / hand.radius;
-        const strength = falloff * falloff * (3 - 2 * falloff);
-        const velocity = Math.min(160, Math.hypot(hand.dx, hand.dy));
-        const intensity = (hand.palm ? 1 : .48) * strength;
+        const strength = falloff * 0.72 + falloff * falloff * 0.28;
+        const velocity = Math.min(140, Math.hypot(hand.dx, hand.dy));
+        const intensity = (hand.palm ? 1 : .78) * strength;
         const angle = distance > 2 ? Math.atan2(dy, dx) : phase;
-        const spread = 390 + Math.min(170, velocity * 1.2);
-        targetX += Math.cos(angle) * spread * intensity + hand.dx * 1.7 * intensity;
-        targetY += Math.sin(angle) * spread * intensity + hand.dy * 1.7 * intensity;
+        const push = 0.67 + velocity * 0.0055;
+        item.vx += (Math.cos(angle) * push + hand.dx * 0.003) * intensity * dt * 1.10;
+        item.vy += (Math.sin(angle) * push + hand.dy * 0.003) * intensity * dt * 1.10;
         interaction = Math.max(interaction, intensity);
       }
-      // Smooth follow and return: fast dispersal, steady drift while idle,
-      // gradual regrouping rather than a spring-like snap-back.
-      const stiffness = interaction > .012 ? .105 : .024;
-      const damping = interaction > .012 ? .77 : .83;
-      item.vx = clamp((item.vx + (targetX - item.px) * stiffness * dt)
-        * Math.pow(damping, dt), -34, 34);
-      item.vy = clamp((item.vy + (targetY - item.py) * stiffness * dt)
-        * Math.pow(damping, dt), -34, 34);
-      item.px = clamp(item.px + item.vx * dt, -520, 520);
-      item.py = clamp(item.py + item.vy * dt, -430, 430);
-      item.energy += (interaction - item.energy) * Math.min(1, (interaction ? .20 : .07) * dt);
+
+      // Natural air resistance, no spring-return effect.
+      item.vx = clamp(item.vx * Math.pow(0.91, dt), -3.2, 3.2);
+      item.vy = clamp(item.vy * Math.pow(0.91, dt), -3.2, 3.2);
+      item.px += item.vx * dt;
+      item.py += item.vy * dt;
+      worldX = originX + item.px;
+      worldY = originY + item.py;
+
+      // Particles leaving the screen recycle at the opposite edge.
+      if (worldX < -recycleMargin) {
+        item.x = 1 + recycleMargin / Math.max(1, width);
+        item.y = clamp((worldY / Math.max(1, height)) + (Math.random() - .5) * 0.10, -.05, 1.05);
+        item.px = 0; item.py = 0;
+      } else if (worldX > width + recycleMargin) {
+        item.x = -recycleMargin / Math.max(1, width);
+        item.y = clamp((worldY / Math.max(1, height)) + (Math.random() - .5) * 0.10, -.05, 1.05);
+        item.px = 0; item.py = 0;
+      } else if (worldY < -recycleMargin) {
+        item.y = 1 + recycleMargin / Math.max(1, height);
+        item.x = clamp((worldX / Math.max(1, width)) + (Math.random() - .5) * 0.10, -.05, 1.05);
+        item.px = 0; item.py = 0;
+      } else if (worldY > height + recycleMargin) {
+        item.y = -recycleMargin / Math.max(1, height);
+        item.x = clamp((worldX / Math.max(1, width)) + (Math.random() - .5) * 0.10, -.05, 1.05);
+        item.px = 0; item.py = 0;
+      }
+
+      item.wrapper.style.setProperty('--px', (item.x * 100).toFixed(3) + '%');
+      item.wrapper.style.setProperty('--py', (item.y * 100).toFixed(3) + '%');
+      item.energy += (interaction - item.energy) * Math.min(1, (interaction ? .24 : .05) * dt);
       item.wrapper.style.setProperty('--push-x', item.px.toFixed(1) + 'px');
       item.wrapper.style.setProperty('--push-y', item.py.toFixed(1) + 'px');
       item.wrapper.style.setProperty('--scatter-energy', item.energy.toFixed(3));
